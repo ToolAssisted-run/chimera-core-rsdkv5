@@ -158,6 +158,16 @@ PY
 	else
 		report "engine:mods" FAIL "straight $(ends m1 && echo same || echo "differs $(grep -m1 detail= "$mw/m1.meta" 2>/dev/null)"); rerecord $(ends m2 && echo same || echo differs); carried $(ends m4 && echo same || echo differs); recorded $(ends m5 && echo same || echo differs); named $named; $(tail -1 "$mw/p.new.log")"
 	fi
+
+	# a Turbo seek runs frames without drawing them and stores states on the
+	# way: each must be the same bytes as a state stored after the same frames
+	# drawn (the picture handed out is in no state)
+	runp p turbo --check-turbo-states 60,120,180
+	if [ $? -eq 0 ] && [ "$(grep -c ': the same' "$mw/turbo.log")" = 3 ]; then
+		report "engine:turbo-states" PASS "states stored at frames 60, 120 and 180 of the mods project, through the developer menu, are the same bytes drawn or not"
+	else
+		report "engine:turbo-states" FAIL "$(grep '^turbo-states ' "$mw/turbo.log" | grep -v ': the same' | head -4 | tr '\n' ' ')(build/frontend/mods/turbo.log)"
+	fi
 fi
 
 if [ ! -f "$game" ]; then

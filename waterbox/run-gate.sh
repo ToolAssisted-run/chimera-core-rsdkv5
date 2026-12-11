@@ -32,8 +32,8 @@
 #   rerecord     the sandbox saved and loaded before every frame = without
 #   session      saved during the opening video and again in play, a new
 #                host, loaded, finished = without
-#   turbo        the first half not drawn: the rest the same, and the first
-#                half's pictures really not drawn
+#   turbo        the first half not drawn: the same run, pictures and
+#                all (the picture is read on every frame, drawn or not)
 #   input        Start on the title reaches the main menu; without it the
 #                title stays
 #   pokes        Player 1's position written before a frame is the player's
@@ -279,10 +279,10 @@ if [ -n "$game" ]; then
 	done
 
 	"$native" "$work/game" --frames $n $route --turbo > "$work/g.turbo" 2>/dev/null || true
-	digests "$work/g.turbo" | grep -v '^videoHash=' > "$work/turbo.d"
-	digests "$work/g.n" | grep -v '^videoHash=' > "$work/n.d"
-	if cmp -s "$work/turbo.d" "$work/n.d" && [ "$(value "$work/g.turbo" videoHash)" != "$(value "$work/g.n" videoHash)" ]; then
-		pass "turbo: first half undrawn - the second half's pictures, the sound, the frames and memory the same; the first half's pictures not"
+	digests "$work/g.turbo" > "$work/turbo.d"
+	digests "$work/g.n" > "$work/n.d"
+	if cmp -s "$work/turbo.d" "$work/n.d"; then
+		pass "turbo: first half undrawn - the same run, pictures and all (the picture is read on every frame)"
 	else
 		fail "turbo"; diff "$work/turbo.d" "$work/n.d" | head
 	fi

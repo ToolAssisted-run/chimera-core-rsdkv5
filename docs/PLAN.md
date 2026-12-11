@@ -323,6 +323,40 @@ out of Export Save Data, which gives only the game's saves. The owner
 also chose to publish this before it has been tried with Sonic Mania's
 data, and to say so.
 
+## The picture handed out is in no state (2026-12-11, Chimera's turbo states check)
+
+Chimera's Turbo seek runs frames without drawing them
+(`SetRenderingEnabled(0)`) and stores states on the way. Two things made a
+state stored on such a frame differ from one stored on the same frame played
+normally, though the game was the same, and TAStudio's state history check
+reported those states as bad:
+
+- The picture handed out (`video` in the driver's `g`) was in memory a state
+  holds, and kept the last picture drawn before the seek. It is now
+  `g_video`, `ECL_INVISIBLE`: every frame writes the whole picture again and
+  nothing reads it back. A copy of the drawing switch in `g`, which nothing
+  read, is gone.
+- The picture was read back from SDL's renderer only on frames drawn, and
+  that read allocates and frees memory (SDL converts the pixels through
+  surfaces of its own). Skipping it left the heap different: a few bytes of
+  the allocator's own state at first, 3,467 places by frame 180. The picture
+  is now read on every frame, drawn or not, so Turbo changes nothing in this
+  core. The tests' turbo run (run-gate.sh, `turbo`) now asks for the same
+  run, pictures and all, where it asked for the first half's pictures not to
+  be drawn.
+
+The owner decided that every core's test script runs Chimera's check for
+this (user-decided, 2026-12-10): `engine:turbo-states` in
+`tests/run-frontend.sh` plays the mods test's project (its own data file,
+two mods, the developer menu opened and closed) and compares the states at
+frames 60, 120 and 180 stored drawn and not drawn (`chimera-run
+--check-turbo-states`, under a second). Before the change it named `g +
+0x88` (the switch), `g + 0x2620` (the picture) and `mal` (the allocator);
+with only the picture made invisible it still named `mal`, and with the read
+put back to frames drawn only, broken on purpose, it failed again naming
+`mal`. A state at frame 180, every frame drawn, went from 14,955,658 to
+14,550,154 bytes.
+
 ## Not done
 
 - Other releases' data (Steam, consoles, Sonic Origins Plus): not tried.

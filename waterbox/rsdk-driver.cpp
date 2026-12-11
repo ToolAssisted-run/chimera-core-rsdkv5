@@ -29,6 +29,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <emulibc.h>
+
 #include "RSDK/Core/RetroEngine.hpp"
 
 /* Sonic Mania's entry point, as upstream's main.cpp declares it when the
@@ -57,7 +59,6 @@ struct Driver
 	int dev_held, dev_sent;   /* the Dev Menu button, and what the engine was last told of it */
 
 	uint64_t frames;
-	int render;
 	int read;
 
 	SDL_AudioCallback audio_cb;
@@ -66,11 +67,18 @@ struct Driver
 	int16_t audio[RSDK_AUDIO_SAMPLES * 2];
 	int audio_frames;
 
-	uint32_t video[RSDK_VIDEO_MAX_WIDTH * RSDK_VIDEO_MAX_HEIGHT];
 	int video_w, video_h;
 };
 
 Driver g;
+
+/* The picture handed out is in no savestate (ECL_INVISIBLE). A Turbo
+ * seek runs frames without drawing them and stores states on the way;
+ * each must be the same bytes as a state stored after the same frames
+ * drawn. Every frame drawn writes the whole picture again and nothing
+ * reads it back, so it is only output. Its size stays in the state and
+ * is set on every frame, drawn or not. */
+ECL_INVISIBLE uint32_t g_video[RSDK_VIDEO_MAX_WIDTH * RSDK_VIDEO_MAX_HEIGHT];
 
 /* the engine's mask for each button (Input.hpp KeyMasks) */
 const int32 k_masks[RSDK_BTN_PER_PLAYER] = {
@@ -81,16 +89,18 @@ const int32 k_masks[RSDK_BTN_PER_PLAYER] = {
 /* the picture, as the engine's SDL device draws it into its window - the
  * screens (two, one above the other, in the competition mode), a video, the
  * game's idle dimming - read back from SDL's software renderer after the
- * frame (the size kept whether read or not) */
-void read_screen(int render)
+ * frame. It is read on every frame, drawn or not: the read allocates and
+ * frees memory (SDL converts the pixels through surfaces of its own), and a
+ * read only on frames drawn left the heap in a Turbo seek's states different
+ * from the heap in states stored while playing */
+void read_screen()
 {
 	int w = 0, h = 0;
 	if (!RenderDevice::renderer || SDL_GetRendererOutputSize(RenderDevice::renderer, &w, &h) != 0) return;
 	if (w <= 0 || h <= 0 || w > RSDK_VIDEO_MAX_WIDTH || h > RSDK_VIDEO_MAX_HEIGHT) return;
 	g.video_w = w;
 	g.video_h = h;
-	if (!render) return;
-	SDL_RenderReadPixels(RenderDevice::renderer, NULL, SDL_PIXELFORMAT_ARGB8888, g.video, w * 4);
+	SDL_RenderReadPixels(RenderDevice::renderer, NULL, SDL_PIXELFORMAT_ARGB8888, g_video, w * 4);
 }
 
 } // namespace
@@ -114,7 +124,7 @@ void gamestate_to_game(void);
 
 int rsdkdrv_init(char *err, int errsize)
 {
-	for (int i = 0; i < RSDK_VIDEO_MAX_WIDTH * RSDK_VIDEO_MAX_HEIGHT; i++) g.video[i] = 0xFF000000u;
+	for (int i = 0; i < RSDK_VIDEO_MAX_WIDTH * RSDK_VIDEO_MAX_HEIGHT; i++) g_video[i] = 0xFF000000u;
 	rsdk_settings_read(&g.settings);
 	if (g.settings.screen_width < 320 || g.settings.screen_width > 424)
 	{
@@ -125,7 +135,6 @@ int rsdkdrv_init(char *err, int errsize)
 	g.video_h = RSDK_VIDEO_HEIGHT;
 	if (!rsdk_files_load(&g.settings, err, errsize)) return 0;
 
-	g.render = 1;
 	/* upstream's RSDK_main: the game's logic handed to the engine, the
 	 * engine's function table made, then the engine started */
 	char arg0[] = "chimera";
@@ -179,7 +188,7 @@ static void dev_menu_button(void)
 
 void rsdkdrv_frame(int render)
 {
-	g.render = render;
+	(void)render;   /* the picture is read on every frame (read_screen) */
 	g.audio_frames = 0;
 	if (!RenderDevice::isRunning) return;
 	for (int p = 0; p < RSDK_PLAYERS; p++)
@@ -206,7 +215,7 @@ void rsdkdrv_frame(int render)
 		g.audio[i] = (int16_t)v;
 	}
 	g.audio_frames = RSDK_AUDIO_SAMPLES;
-	read_screen(render);
+	read_screen();
 	gamestate_from_game();
 }
 
@@ -214,7 +223,7 @@ const uint32_t *rsdkdrv_video(int *w, int *h)
 {
 	*w = g.video_w;
 	*h = g.video_h;
-	return g.video;
+	return g_video;
 }
 
 const int16_t *rsdkdrv_audio(int *samples)

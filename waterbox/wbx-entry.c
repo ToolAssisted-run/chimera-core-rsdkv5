@@ -25,8 +25,9 @@ static char g_load_error[1024];
  * a step sees their union */
 static uint8_t g_set_buttons[RSDK_BTN_COUNT + 1];   /* four players' and Dev Menu */
 
-/* Turbo: the picture is not converted. Only the conversion - the engine draws
- * its screen whatever happens, because what it draws is part of the game. */
+/* Turbo changes nothing in this core: the engine draws its screen whatever
+ * happens, because what it draws is part of the game, and the picture is read
+ * back on every frame too (rsdk-driver.cpp, read_screen). */
 ECL_INVISIBLE int chimera_render_enabled = 1;
 
 ECL_EXPORT const char *GetLoadError(void) { return g_load_error; }
